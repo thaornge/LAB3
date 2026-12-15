@@ -68,6 +68,30 @@ transformer_models:
     gradient_accumulation_steps: 4
     gradient_checkpointing: true
 
+# High-VRAM GPU overrides (e.g. Kaggle RTX PRO 6000 96GB / A100 80GB)
+gpu_profiles:
+  rtx6000:
+    mbert:
+      per_device_train_batch_size: 32
+      per_device_eval_batch_size: 64
+      gradient_accumulation_steps: 1
+      gradient_checkpointing: false
+    xlmr:
+      per_device_train_batch_size: 32
+      per_device_eval_batch_size: 64
+      gradient_accumulation_steps: 1
+      gradient_checkpointing: false
+    phobert:
+      per_device_train_batch_size: 32
+      per_device_eval_batch_size: 64
+      gradient_accumulation_steps: 1
+      gradient_checkpointing: false
+    viclsr:
+      per_device_train_batch_size: 16
+      per_device_eval_batch_size: 32
+      gradient_accumulation_steps: 1
+      gradient_checkpointing: false
+
 llm_models:
   gemini_flash:
     display_name: "Gemini 2.5 Flash"

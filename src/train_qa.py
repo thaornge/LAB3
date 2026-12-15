@@ -13,6 +13,7 @@ import argparse
 import importlib.util
 import inspect
 import json
+import os
 from pathlib import Path
 from typing import Any
 
@@ -89,7 +90,26 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--max-eval-samples", type=int, default=None)
     parser.add_argument("--eval-only", action="store_true", help="Skip training and only evaluate.")
     parser.add_argument("--checkpoint", type=str, default=None, help="Checkpoint path for --eval-only.")
+    parser.add_argument(
+        "--models-dir",
+        type=Path,
+        default=None,
+        help="Local directory containing pre-downloaded model folders (<models-dir>/<model_key>) for offline runs.",
+    )
+    parser.add_argument(
+        "--offline",
+        action="store_true",
+        help="Force Hugging Face offline mode (local_files_only=True, no network requests).",
+    )
+    parser.add_argument(
+        "--gpu-profile",
+        type=str,
+        default=None,
+        choices=["rtx6000"],
+        help="Optional high-VRAM GPU profile from configs/models.yaml (e.g. rtx6000 for 96GB VRAM).",
+    )
     parser.add_argument("--no-fp16", action="store_true", help="Disable FP16 mixed precision.")
+    parser.add_argument("--no-bf16", action="store_true", help="Disable BF16 mixed precision.")
     return parser.parse_args()
 
 
@@ -184,14 +204,31 @@ def main() -> None:
 
     if args.model in presets:
         model_cfg = {**defaults, **presets[args.model]}
+        if args.gpu_profile:
+            profile_overrides = cfg.get("gpu_profiles", {}).get(args.gpu_profile, {}).get(args.model, {})
+            model_cfg.update(profile_overrides)
         run_key = args.model
         display_name = model_cfg.get("display_name", args.model)
         model_name = args.checkpoint or model_cfg["model_name_or_path"]
+        if args.models_dir and not args.checkpoint:
+            local_candidate = args.models_dir / run_key
+            if local_candidate.exists():
+                model_name = str(local_candidate)
+            else:
+                raise FileNotFoundError(
+                    f"Offline model folder not found: {local_candidate}. "
+                    "Make sure you attached the offline bundle prepared with scripts/download_models.py."
+                )
     else:
         model_cfg = dict(defaults)
         run_key = Path(args.model).name
         display_name = args.model
         model_name = args.checkpoint or args.model
+
+    if args.offline or (args.models_dir is not None and Path(model_name).exists()):
+        os.environ["HF_HUB_OFFLINE"] = "1"
+        os.environ["TRANSFORMERS_OFFLINE"] = "1"
+    local_only = bool(args.offline)
 
     # Apply CLI overrides
     max_length = args.max_length or int(model_cfg.get("max_length", 384))
@@ -208,19 +245,29 @@ def main() -> None:
     grad_ckpt = bool(model_cfg.get("gradient_checkpointing", False))
 
     use_cuda = torch.cuda.is_available()
-    use_fp16 = bool(model_cfg.get("fp16", True)) and use_cuda and not args.no_fp16
+    bf16_supported = use_cuda and hasattr(torch.cuda, "is_bf16_supported") and torch.cuda.is_bf16_supported()
+    use_bf16 = bf16_supported and not args.no_bf16
+    use_fp16 = (not use_bf16) and bool(model_cfg.get("fp16", True)) and use_cuda and not args.no_fp16
 
     output_dir = args.output_dir or (Path("outputs") / "finetune" / run_key)
     output_dir.mkdir(parents=True, exist_ok=True)
     set_seed(seed)
 
     print(f"=== Fine-tuning QA Model: {display_name} ({model_name}) ===")
-    print(f"Device: {'CUDA - ' + torch.cuda.get_device_name(0) if use_cuda else 'CPU'} | fp16={use_fp16}")
-    print(f"max_length={max_length}, doc_stride={doc_stride}, lr={lr}, batch={train_bs}x{grad_accum}")
+    print(
+        f"Device: {'CUDA - ' + torch.cuda.get_device_name(0) if use_cuda else 'CPU'} | "
+        f"bf16={use_bf16} | fp16={use_fp16} | offline={local_only}"
+    )
+    print(
+        f"max_length={max_length}, doc_stride={doc_stride}, lr={lr}, "
+        f"batch={train_bs}x{grad_accum}, grad_ckpt={grad_ckpt}"
+    )
 
-    tokenizer = AutoTokenizer.from_pretrained(model_name, use_fast=True)
-    config = AutoConfig.from_pretrained(model_name)
-    model = AutoModelForQuestionAnswering.from_pretrained(model_name, config=config)
+    tokenizer = AutoTokenizer.from_pretrained(model_name, use_fast=True, local_files_only=local_only)
+    config = AutoConfig.from_pretrained(model_name, local_files_only=local_only)
+    model = AutoModelForQuestionAnswering.from_pretrained(
+        model_name, config=config, local_files_only=local_only
+    )
 
     train_dataset = None
     if not args.eval_only:
@@ -253,6 +300,7 @@ def main() -> None:
         gradient_accumulation_steps=grad_accum,
         gradient_checkpointing=grad_ckpt,
         ddp_find_unused_parameters=False,
+        bf16=use_bf16,
         fp16=use_fp16,
         logging_steps=int(model_cfg.get("logging_steps", 100)),
         save_strategy="epoch",

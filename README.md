@@ -38,10 +38,20 @@ python -m venv .venv
 pip install -r requirements.txt
 ```
 
-### Cách 2: Chạy trên Kaggle GPU (Khuyến nghị — 30h GPU miễn phí/tuần)
-1. Push repo này lên GitHub (xem hướng dẫn Git bên dưới).
-2. Mở Kaggle Notebook mới → chọn **Accelerator: GPU T4 x2** (hoặc **P100**) và bật **Internet: ON**.
-3. Dùng các cell trong [notebooks/Lab3_QA_Kaggle.ipynb](notebooks/Lab3_QA_Kaggle.ipynb) (cài nhanh bằng `pip install -q -r requirements-kaggle.txt` và train DDP bằng `torchrun --nproc_per_node=2 -m src.train_qa --model ...`).
+### Cách 2A: Chạy trên Kaggle GPU **RTX PRO 6000 (Internet OFF — Khuyến nghị, nhanh nhất!)**
+Do Kaggle RTX PRO 6000 không bật được Internet, dùng quy trình **2 Notebook chuẩn Kaggle**:
+1. **Notebook Bước 1 — Chuẩn bị gói Offline (CPU + Internet ON, tốn 0 giờ GPU)**:
+   - Mở [notebooks/01_Kaggle_Prepare_Offline_Bundle.ipynb](notebooks/01_Kaggle_Prepare_Offline_Bundle.ipynb) trên Kaggle (chọn **Accelerator: None**, **Internet: ON**).
+   - Điền `REPO_URL` GitHub của bạn và bấm **Save Version → Save & Run All** để tải sẵn `code/`, `data/` (UIT-ViQuAD 2.0) và 4 mô hình Transformer (~4.6 GB).
+2. **Notebook Bước 2 — Huấn luyện & Đánh giá Offline (RTX PRO 6000 + Internet OFF)**:
+   - Mở [notebooks/02_Kaggle_Run_RTX_Pro_6000_Offline.ipynb](notebooks/02_Kaggle_Run_RTX_Pro_6000_Offline.ipynb) (chọn **Accelerator: GPU RTX PRO 6000**, **Internet: OFF**).
+   - Gắn **Output của Notebook Bước 1** vào `+ Add Input`, và gắn thêm **2 LLM** từ tab **Models** của Kaggle (ví dụ `Qwen2.5-7B-Instruct` + `Qwen2.5-14B-Instruct` hoặc `Gemma-2-9B-it`).
+   - Chạy toàn bộ pipeline hoàn toàn offline (**không cần `pip install`**), dùng `--gpu-profile rtx6000 --offline` (tự bật **BF16**).
+
+### Cách 2B: Chạy trên Kaggle GPU T4 x2 / P100 (Internet ON)
+1. Push repo này lên GitHub.
+2. Mở [notebooks/Lab3_QA_Kaggle.ipynb](notebooks/Lab3_QA_Kaggle.ipynb) → chọn **Accelerator: GPU T4 x2** (hoặc **P100**) và bật **Internet: ON**.
+3. Cài nhanh bằng `pip install -q -r requirements-kaggle.txt` và train DDP bằng `torchrun --nproc_per_node=2 -m src.train_qa --model ...`.
 
 ### Cách 3: Chạy trên Google Colab
 1. Upload thư mục `LAB3` lên Google Drive.
@@ -50,13 +60,13 @@ pip install -r requirements.txt
 
 ### Thời gian chạy dự kiến (UIT-ViQuAD 2.0 trên Kaggle)
 
-| Tác vụ | GPU T4 x2 (DDP) | GPU P100 (1 GPU) |
-|---|---|---|
-| Fine-tune `PhoBERT` (3 epochs, max_len=256) | ~20–30 phút | ~35–45 phút |
-| Fine-tune `mBERT` (3 epochs, max_len=384) | ~25–35 phút | ~40–55 phút |
-| Fine-tune `XLM-R` (3 epochs, max_len=384) | ~35–45 phút | ~55–75 phút |
-| Fine-tune `ViCLSR` (Large, 3 epochs) | ~1.5–2.5 giờ | ~2.5–3.5 giờ |
-| Prompting 1 LLM local HF (Zero + Few-shot, `--batch-size 8..16`) | ~35–60 phút | ~50–90 phút |
+| Tác vụ | **RTX PRO 6000 (96GB, BF16, Offline)** | GPU T4 x2 (DDP) | GPU P100 (1 GPU) |
+|---|---:|---:|---:|
+| Fine-tune `PhoBERT` (3 epochs, max_len=256) | ~4–7 phút | ~20–30 phút | ~35–45 phút |
+| Fine-tune `mBERT` (3 epochs, max_len=384) | ~6–10 phút | ~25–35 phút | ~40–55 phút |
+| Fine-tune `XLM-R` (3 epochs, max_len=384) | ~8–12 phút | ~35–45 phút | ~55–75 phút |
+| Fine-tune `ViCLSR` (Large, 3 epochs) | ~20–35 phút | ~1.5–2.5 giờ | ~2.5–3.5 giờ |
+| Prompting 1 LLM local HF (Zero + Few-shot) | ~10–25 phút | ~35–60 phút | ~50–90 phút |
 
 ## 3. Tải bộ dữ liệu UIT-ViQuAD 2.0
 

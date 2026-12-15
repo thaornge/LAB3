@@ -18,8 +18,13 @@ import time
 from pathlib import Path
 from typing import Any
 
-from dotenv import load_dotenv
 from tqdm import tqdm
+
+try:
+    from dotenv import load_dotenv
+except ImportError:  # Offline environments (e.g. Kaggle with Internet OFF)
+    def load_dotenv(*_args: Any, **_kwargs: Any) -> bool:
+        return False
 
 from src.data_utils import (
     has_ground_truth_answers,
@@ -195,11 +200,20 @@ class OpenAICompatibleRunner(BaseLLMRunner):
 
 
 class HuggingFaceLocalRunner(BaseLLMRunner):
-    def __init__(self, model_name: str, temperature: float, max_tokens: int) -> None:
+    def __init__(
+        self,
+        model_name: str,
+        temperature: float,
+        max_tokens: int,
+        local_files_only: bool = False,
+        max_input_length: int = 3072,
+    ) -> None:
         import torch
         from transformers import AutoModelForCausalLM, AutoTokenizer
 
-        self.tokenizer = AutoTokenizer.from_pretrained(model_name)
+        self.tokenizer = AutoTokenizer.from_pretrained(
+            model_name, local_files_only=local_files_only
+        )
         self.tokenizer.padding_side = "left"
         if self.tokenizer.pad_token_id is None:
             self.tokenizer.pad_token = self.tokenizer.eos_token
@@ -213,10 +227,12 @@ class HuggingFaceLocalRunner(BaseLLMRunner):
             model_name,
             torch_dtype=dtype,
             device_map="auto" if torch.cuda.is_available() else None,
+            local_files_only=local_files_only,
         )
         self.model.eval()
         self.temperature = temperature
         self.max_tokens = max_tokens
+        self.max_input_length = max_input_length
         self.torch = torch
 
     def _format_prompt(self, system_prompt: str, user_prompt: str) -> str:
@@ -236,7 +252,11 @@ class HuggingFaceLocalRunner(BaseLLMRunner):
     def generate_batch(self, system_prompt: str, user_prompts: list[str]) -> list[str]:
         prompts = [self._format_prompt(system_prompt, p) for p in user_prompts]
         inputs = self.tokenizer(
-            prompts, return_tensors="pt", padding=True, truncation=True
+            prompts,
+            return_tensors="pt",
+            padding=True,
+            truncation=True,
+            max_length=self.max_input_length,
         ).to(self.model.device)
         input_len = inputs["input_ids"].shape[1]
         with self.torch.no_grad():
@@ -266,7 +286,13 @@ def create_runner(args: argparse.Namespace) -> BaseLLMRunner:
             api_key=args.api_key,
         )
     if args.provider == "huggingface":
-        return HuggingFaceLocalRunner(args.model_name, args.temperature, args.max_tokens)
+        return HuggingFaceLocalRunner(
+            args.model_name,
+            args.temperature,
+            args.max_tokens,
+            local_files_only=args.offline,
+            max_input_length=args.max_input_length,
+        )
     raise ValueError(f"Unknown provider: {args.provider}")
 
 
@@ -311,7 +337,9 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--temperature", type=float, default=0.0)
     parser.add_argument("--max-tokens", type=int, default=128)
     parser.add_argument("--sleep", type=float, default=0.0, help="Seconds to wait between API calls.")
-    parser.add_argument("--batch-size", type=int, default=1, help="Batch size for local HuggingFace inference (e.g. 8-16 on Kaggle GPU).")
+    parser.add_argument("--batch-size", type=int, default=1, help="Batch size for local HuggingFace inference (e.g. 8-16 on T4, 32-64 on RTX 6000).")
+    parser.add_argument("--max-input-length", type=int, default=3072, help="Max prompt token length for local HF models.")
+    parser.add_argument("--offline", action="store_true", help="Force Hugging Face offline mode (local_files_only=True).")
     parser.add_argument("--max-samples", type=int, default=None, help="Optional subset limit for testing.")
     parser.add_argument("--save-every", type=int, default=20, help="Checkpoint predictions every N items.")
     parser.add_argument("--seed", type=int, default=42)
@@ -322,7 +350,12 @@ def main() -> None:
     load_dotenv()
     args = parse_args()
 
-    safe_model_slug = re.sub(r"[^a-zA-Z0-9_.-]+", "_", args.model_name).strip("_")
+    if args.offline or Path(args.model_name).exists():
+        os.environ["HF_HUB_OFFLINE"] = "1"
+        os.environ["TRANSFORMERS_OFFLINE"] = "1"
+
+    model_label = Path(args.model_name).name if Path(args.model_name).exists() else args.model_name
+    safe_model_slug = re.sub(r"[^a-zA-Z0-9_.-]+", "_", model_label).strip("_")
     run_tag = f"{safe_model_slug}_{args.mode}"
     output_dir = args.output_dir or (Path("outputs") / "prompting" / run_tag)
     output_dir.mkdir(parents=True, exist_ok=True)
