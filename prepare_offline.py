@@ -21,6 +21,7 @@ MODELS = {
 IGNORE_PATTERNS = [
     "*.h5", "*.msgpack", "*.ot", "*.onnx", "*.onnx_data", "*.tflite",
     "rust_model.ot", "flax_model*", "tf_model*", ".gitattributes",
+    "optimizer.pt", "scheduler.pt", "rng_state*.pth", "trainer_state.json", "training_args.bin",
 ]
 
 
