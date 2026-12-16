@@ -28,7 +28,7 @@ MODELS: dict[str, dict[str, Any]] = {
     },
     "mbert": {
         "name": "mBERT",
-        "repo": "bert-base-multilingual-cased",
+        "repo": "google-bert/bert-base-multilingual-cased",
         "max_len": 384,
         "stride": 128,
         "lr": 3e-5,
@@ -39,7 +39,7 @@ MODELS: dict[str, dict[str, Any]] = {
     },
     "xlmr": {
         "name": "XLM-R",
-        "repo": "xlm-roberta-base",
+        "repo": "FacebookAI/xlm-roberta-base",
         "max_len": 384,
         "stride": 128,
         "lr": 2e-5,

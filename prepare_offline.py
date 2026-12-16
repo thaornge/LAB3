@@ -6,12 +6,13 @@ import argparse
 import os
 from pathlib import Path
 
+os.environ.setdefault("HF_HUB_DISABLE_XET", "1")
 from huggingface_hub import snapshot_download
 
 MODELS = {
     "phobert": "vinai/phobert-base-v2",
-    "mbert": "bert-base-multilingual-cased",
-    "xlmr": "xlm-roberta-base",
+    "mbert": "google-bert/bert-base-multilingual-cased",
+    "xlmr": "FacebookAI/xlm-roberta-base",
     "viclsr": "huynhtin/ViCLSR",
     "qwen3b": "Qwen/Qwen2.5-3B-Instruct",
     "seallm15b": "SeaLLMs/SeaLLMs-v3-1.5B-Chat",

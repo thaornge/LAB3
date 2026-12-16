@@ -15,8 +15,8 @@
 
 - **Fine-tuning (4 mô hình Transformer)**:
   - `phobert`: `vinai/phobert-base-v2` (`max_len=256`, `stride=64`, `lr=3e-5`)
-  - `mbert`: `bert-base-multilingual-cased` (`max_len=384`, `stride=128`, `lr=3e-5`)
-  - `xlmr`: `xlm-roberta-base` (`max_len=384`, `stride=128`, `lr=2e-5`)
+  - `mbert`: `google-bert/bert-base-multilingual-cased` (`max_len=384`, `stride=128`, `lr=3e-5`)
+  - `xlmr`: `FacebookAI/xlm-roberta-base` (`max_len=384`, `stride=128`, `lr=2e-5`)
   - `viclsr`: `huynhtin/ViCLSR` (`max_len=384`, `stride=128`, `lr=1.5e-5`)
 - **Prompting (2 mô hình LLM)**:
   - `qwen3b`: `Qwen/Qwen2.5-3B-Instruct`
