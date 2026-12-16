@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import os
 from pathlib import Path
 
 from huggingface_hub import snapshot_download
@@ -18,20 +19,27 @@ MODELS = {
 
 IGNORE_PATTERNS = [
     "*.h5", "*.msgpack", "*.ot", "*.onnx", "*.onnx_data", "*.tflite",
-    "rust_model.ot", "flax_model*", "tf_model*",
+    "rust_model.ot", "flax_model*", "tf_model*", ".gitattributes",
 ]
 
 
 def main() -> None:
     ap = argparse.ArgumentParser("Download pretrained model weights.")
     ap.add_argument("--models-dir", type=Path, default=Path("models"))
+    ap.add_argument("--hf-token", type=str, default=None)
     args = ap.parse_args()
 
+    token = args.hf_token or os.getenv("HF_TOKEN") or None
     for key, repo_id in MODELS.items():
         target = args.models_dir / key
         target.mkdir(parents=True, exist_ok=True)
         print(f"\n>>> Downloading [{key}] {repo_id} -> {target}")
-        snapshot_download(repo_id=repo_id, local_dir=str(target), ignore_patterns=IGNORE_PATTERNS)
+        snapshot_download(
+            repo_id=repo_id,
+            local_dir=str(target),
+            ignore_patterns=IGNORE_PATTERNS,
+            token=token,
+        )
 
     print(f"\nSaved all {len(MODELS)} models to: {args.models_dir.resolve()}")
 
