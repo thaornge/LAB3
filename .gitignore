@@ -3,6 +3,8 @@ __pycache__/
 .venv/
 venv/
 data/
+data.zip
+lab3_results.tar.gz
 models/
 outputs/
 bundle/

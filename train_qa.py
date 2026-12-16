@@ -377,12 +377,14 @@ def run_model(key: str, args: argparse.Namespace) -> None:
     )
 
     extra = {"gradient_checkpointing_kwargs": {"use_reentrant": False}} if grad_ckpt else {}
+    total_steps = max(1, int((len(train_ds) / max(1, bs * accum)) * args.epochs))
+    warmup_steps = max(1, int(0.1 * total_steps))
     t_args = TrainingArguments(
         output_dir=str(out_dir / "checkpoints"),
         num_train_epochs=args.epochs,
         learning_rate=cfg["lr"],
         weight_decay=0.01,
-        warmup_ratio=0.1,
+        warmup_steps=warmup_steps,
         per_device_train_batch_size=bs,
         per_device_eval_batch_size=bs * 2,
         gradient_accumulation_steps=accum,
