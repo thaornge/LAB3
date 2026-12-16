@@ -11,7 +11,7 @@ from pathlib import Path
 
 from tqdm import tqdm
 
-from train_qa import filter_gold, load_evaluator, load_flat, load_ground_truth
+from train_qa import filter_gold, load_evaluator, load_flat, load_ground_truth, resolve_data_file
 
 LLMS = {
     "qwen3b": {"name": "Qwen2.5-3B-Instruct", "repo": "Qwen/Qwen2.5-3B-Instruct"},
@@ -79,15 +79,15 @@ def run_llm(key: str, modes: list[str], args: argparse.Namespace) -> None:
         local_files_only=args.offline,
     ).eval()
 
-    eval_path = (args.data_dir / "dev" / "dev.json") if args.split == "dev" else (args.data_dir / "test" / "Private_Test_ref.json")
-    eval_ex = load_flat(eval_path)
+    eval_rel = "dev/dev.json" if args.split == "dev" else "test/Private_Test_ref.json"
+    eval_ex = load_flat(resolve_data_file(args.data_dir, eval_rel))
     gold_raw = load_ground_truth(args.data_dir, args.split)
     if args.split == "private_test":
         gt_ids = {str(qa["id"]) for a in gold_raw for p in a["paragraphs"] for qa in p["qas"]}
         eval_ex = [e for e in eval_ex if e["id"] in gt_ids]
     if args.max_samples:
         eval_ex = eval_ex[: args.max_samples]
-    demos = pick_few_shots(load_flat(args.data_dir / "train" / "train.json"), args.shots, args.seed) if "few-shot" in modes else []
+    demos = pick_few_shots(load_flat(resolve_data_file(args.data_dir, "train/train.json")), args.shots, args.seed) if "few-shot" in modes else []
     evaluator = load_evaluator()
 
     for mode in modes:

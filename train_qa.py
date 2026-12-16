@@ -71,6 +71,16 @@ def load_evaluator():
     return mod
 
 
+def resolve_data_file(data_dir: Path, rel_path: str) -> Path:
+    direct = data_dir / rel_path
+    if direct.exists():
+        return direct
+    matches = sorted(data_dir.rglob(Path(rel_path).name))
+    if matches:
+        return matches[0]
+    raise FileNotFoundError(f"Missing {rel_path} under {data_dir}")
+
+
 def load_flat(path: Path) -> list[dict]:
     """Load flat HF JSON (train/train.json, dev/dev.json, test/Private_Test_ref.json)."""
     rows = json.load(open(path, encoding="utf-8"))["data"]
@@ -90,8 +100,8 @@ def load_flat(path: Path) -> list[dict]:
 
 def load_ground_truth(data_dir: Path, split: str) -> list[dict]:
     """Load ground truth for dev (dev/dev.json) or private_test (test/ground_truth_private_test.json)."""
-    path = (data_dir / "dev" / "dev.json") if split == "dev" else (data_dir / "test" / "ground_truth_private_test.json")
-    return json.load(open(path, encoding="utf-8"))["data"]
+    rel = "dev/dev.json" if split == "dev" else "test/ground_truth_private_test.json"
+    return json.load(open(resolve_data_file(data_dir, rel), encoding="utf-8"))["data"]
 
 
 def filter_gold(gold_data: list[dict], keep_ids: set[str]) -> list[dict]:
@@ -357,7 +367,7 @@ def run_model(key: str, args: argparse.Namespace) -> None:
     tok = AutoTokenizer.from_pretrained(model_path, use_fast=True, local_files_only=args.offline)
     model = AutoModelForQuestionAnswering.from_pretrained(model_path, local_files_only=args.offline)
 
-    train_ex = load_flat(args.data_dir / "train" / "train.json")
+    train_ex = load_flat(resolve_data_file(args.data_dir, "train/train.json"))
     if args.max_train:
         train_ex = train_ex[: args.max_train]
     train_ds = Dataset.from_list(train_ex).map(
@@ -395,8 +405,8 @@ def run_model(key: str, args: argparse.Namespace) -> None:
     thresh = 0.0
 
     eval_paths = {
-        "dev": args.data_dir / "dev" / "dev.json",
-        "private_test": args.data_dir / "test" / "Private_Test_ref.json",
+        "dev": resolve_data_file(args.data_dir, "dev/dev.json"),
+        "private_test": resolve_data_file(args.data_dir, "test/Private_Test_ref.json"),
     }
     for split, split_path in eval_paths.items():
         exs = load_flat(split_path)
