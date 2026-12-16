@@ -2,13 +2,11 @@
 
 ## Cấu trúc mã nguồn
 
-- `prepare_offline.py`: lưu trọng số 6 mô hình từ Hugging Face (`phobert`, `mbert`, `xlmr`, `viclsr`, `qwen3b`, `seallm15b`).
-- `train_qa.py`: đọc dữ liệu phẳng (`train/train.json`, `dev/dev.json`, `test/Private_Test_ref.json`), mã hóa đầu vào theo cửa sổ trượt cho cả fast tokenizer và slow tokenizer (PhoBERT), fine-tune mô hình Question Answering với `bf16`/`fp16` và `batch_size` theo VRAM GPU, hậu xử lý logits để chọn span và ngưỡng không có đáp án trên `dev`, sau đó đánh giá trên `dev` và `test/ground_truth_private_test.json`.
+- `train_qa.py`: đọc dữ liệu (`train/train.json`, `dev/dev.json`, `test/Private_Test_ref.json`), mã hóa theo cửa sổ trượt cho cả fast tokenizer và slow tokenizer (PhoBERT), fine-tune 4 mô hình Transformer với `bf16`/`fp16` và `batch_size` theo VRAM GPU (hỗ trợ multi-GPU DDP qua `torchrun`), hậu xử lý logits để chọn span và ngưỡng không có đáp án trên `dev`, sau đó đánh giá trên `dev` và `test/ground_truth_private_test.json`.
 - `prompt_llm.py`: trích xuất câu trả lời theo chế độ `zero-shot` và `few-shot` (lấy mẫu cân bằng câu có/không có đáp án từ `train/train.json`) bằng batch inference, chuẩn hóa chuỗi đầu ra và đánh giá trên `dev` hoặc `private_test` (lọc theo tập ID có trong `test/ground_truth_private_test.json`).
-- `evaluate-v2.0.py`: tính độ đo Exact Match (EM) và F1 (tổng thể, `HasAns`, `NoAns` và ngưỡng tối ưu `best_exact`/`best_f1`) với hàm chuẩn hóa văn bản tiếng Việt (chuyển chữ thường, bỏ dấu câu, chuẩn hóa khoảng trắng).
-- `summarize.py`: tổng hợp các tệp `outputs/**/summary.json` thành bảng kết quả Markdown (`results_<split>.md`) và CSV (`results_<split>.csv`).
-- `notebooks/01_prepare_models.ipynb`: clone mã nguồn, chạy `prepare_offline.py` và kiểm tra dung lượng thư mục mô hình.
-- `notebooks/02_train_and_evaluate.ipynb`: nạp bộ dữ liệu gắn ngoài và gói mô hình cục bộ ở chế độ offline, chạy `train_qa.py`, `prompt_llm.py`, `summarize.py` và nén thư mục `outputs/` thành `lab3_results.tar.gz`.
+- `evaluate-v2.0.py`: tính độ đo Exact Match (EM) và F1 (tổng thể, `HasAns`, `NoAns` và ngưỡng tối ưu `best_exact`/`best_f1`) với chuẩn hóa văn bản tiếng Việt.
+- `summarize.py`: tổng hợp `outputs/**/summary.json` thành bảng Markdown (`results_<split>.md`) và CSV (`results_<split>.csv`).
+- `notebooks/train_and_evaluate.ipynb`: notebook duy nhất clone mã nguồn, tự nhận thư mục dữ liệu và số GPU, chạy `train_qa.py`, `prompt_llm.py`, `summarize.py` và nén `outputs/` thành `lab3_results.tar.gz`.
 - `requirements.txt`: danh sách thư viện Python phụ thuộc.
 
 ## Các mô hình được định nghĩa

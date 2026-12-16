@@ -345,10 +345,7 @@ def run_model(key: str, args: argparse.Namespace) -> None:
     )
 
     cfg = MODELS[key]
-    model_path = str(args.models_dir / key) if (args.models_dir and (args.models_dir / key).exists()) else cfg["repo"]
-    if args.offline or Path(model_path).exists():
-        os.environ["HF_HUB_OFFLINE"] = "1"
-        os.environ["TRANSFORMERS_OFFLINE"] = "1"
+    model_path = cfg["repo"]
 
     use_cuda = torch.cuda.is_available()
     vram_gb = (torch.cuda.get_device_properties(0).total_memory / (1024**3)) if use_cuda else 0.0
@@ -362,19 +359,6 @@ def run_model(key: str, args: argparse.Namespace) -> None:
     out_dir = args.output_dir / "finetune" / key
     out_dir.mkdir(parents=True, exist_ok=True)
     set_seed(args.seed)
-
-    print(f"\n=== [{cfg['name']}] {model_path} | bf16={use_bf16} fp16={use_fp16} bs={bs}x{accum} ===")
-    tok = AutoTokenizer.from_pretrained(model_path, use_fast=True, local_files_only=args.offline)
-    model = AutoModelForQuestionAnswering.from_pretrained(model_path, local_files_only=args.offline)
-
-    train_ex = load_flat(resolve_data_file(args.data_dir, "train/train.json"))
-    if args.max_train:
-        train_ex = train_ex[: args.max_train]
-    train_ds = Dataset.from_list(train_ex).map(
-        lambda b: prepare_features(b, tok, cfg["max_len"], cfg["stride"], train=True),
-        batched=True,
-        remove_columns=list(train_ex[0].keys()),
-    )
 
     extra = {"gradient_checkpointing_kwargs": {"use_reentrant": False}} if grad_ckpt else {}
     t_args = TrainingArguments(
@@ -396,6 +380,23 @@ def run_model(key: str, args: argparse.Namespace) -> None:
         report_to="none",
         **extra,
     )
+
+    with t_args.main_process_first(desc="load model and tokenizer"):
+        if t_args.process_index == 0:
+            print(f"\n=== [{cfg['name']}] {model_path} | bf16={use_bf16} fp16={use_fp16} bs={bs}x{accum} ===")
+        tok = AutoTokenizer.from_pretrained(model_path, use_fast=True)
+        model = AutoModelForQuestionAnswering.from_pretrained(model_path)
+
+    train_ex = load_flat(resolve_data_file(args.data_dir, "train/train.json"))
+    if args.max_train:
+        train_ex = train_ex[: args.max_train]
+    with t_args.main_process_first(desc="tokenize train"):
+        train_ds = Dataset.from_list(train_ex).map(
+            lambda b: prepare_features(b, tok, cfg["max_len"], cfg["stride"], train=True),
+            batched=True,
+            remove_columns=list(train_ex[0].keys()),
+        )
+
     tok_kw = {"processing_class": tok} if "processing_class" in inspect.signature(Trainer.__init__).parameters else {"tokenizer": tok}
     trainer = Trainer(model=model, args=t_args, train_dataset=train_ds, data_collator=DefaultDataCollator(), **tok_kw)
     trainer.train()
@@ -446,11 +447,9 @@ def main() -> None:
     ap = argparse.ArgumentParser("Fine-tune Transformer QA models on UIT-ViQuAD 2.0.")
     ap.add_argument("--model", required=True, choices=["all", *MODELS.keys()])
     ap.add_argument("--data-dir", type=Path, default=Path("data"))
-    ap.add_argument("--models-dir", type=Path, default=Path("models"))
     ap.add_argument("--output-dir", type=Path, default=Path("outputs"))
     ap.add_argument("--epochs", type=float, default=3.0)
-    ap.add_argument("--batch-size", type=int, default=None, help="Optional override (auto-selected by GPU VRAM).")
-    ap.add_argument("--offline", action="store_true", help="Load models from local disk only.")
+    ap.add_argument("--batch-size", type=int, default=None)
     ap.add_argument("--keep-checkpoints", action="store_true")
     ap.add_argument("--max-train", type=int, default=None)
     ap.add_argument("--max-eval", type=int, default=None)
