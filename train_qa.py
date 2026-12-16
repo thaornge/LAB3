@@ -276,12 +276,13 @@ def prepare_features(batch: dict, tok: Any, max_len: int, stride: int, train: bo
             enc["start_positions"].append(cls_idx)
             enc["end_positions"].append(cls_idx)
         else:
-            while ts < len(offs) and offs[ts][0] <= sc:
+            ts_min, te_max = ts, te
+            while ts <= te_max and offs[ts][0] <= sc:
                 ts += 1
-            while te >= 0 and offs[te][1] >= ec:
+            while te >= ts_min and offs[te][1] >= ec:
                 te -= 1
-            enc["start_positions"].append(ts - 1)
-            enc["end_positions"].append(te + 1)
+            enc["start_positions"].append(max(ts_min, ts - 1))
+            enc["end_positions"].append(min(te_max, te + 1))
     return enc
 
 
@@ -364,8 +365,10 @@ def run_model(key: str, args: argparse.Namespace) -> None:
     set_seed(args.seed)
 
     print(f"\n=== [{cfg['name']}] {model_path} | bf16={use_bf16} fp16={use_fp16} bs={bs}x{accum} ===")
-    tok = AutoTokenizer.from_pretrained(model_path, use_fast=True, local_files_only=args.offline)
-    model = AutoModelForQuestionAnswering.from_pretrained(model_path, local_files_only=args.offline)
+    tok = AutoTokenizer.from_pretrained(model_path, local_files_only=args.offline)
+    model = AutoModelForQuestionAnswering.from_pretrained(
+        model_path, local_files_only=args.offline, ignore_mismatched_sizes=True
+    )
 
     train_ex = load_flat(resolve_data_file(args.data_dir, "train/train.json"))
     if args.max_train:
@@ -379,25 +382,27 @@ def run_model(key: str, args: argparse.Namespace) -> None:
     extra = {"gradient_checkpointing_kwargs": {"use_reentrant": False}} if grad_ckpt else {}
     total_steps = max(1, int((len(train_ds) / max(1, bs * accum)) * args.epochs))
     warmup_steps = max(1, int(0.1 * total_steps))
-    t_args = TrainingArguments(
-        output_dir=str(out_dir / "checkpoints"),
-        num_train_epochs=args.epochs,
-        learning_rate=cfg["lr"],
-        weight_decay=0.01,
-        warmup_steps=warmup_steps,
-        per_device_train_batch_size=bs,
-        per_device_eval_batch_size=bs * 2,
-        gradient_accumulation_steps=accum,
-        gradient_checkpointing=grad_ckpt,
-        ddp_find_unused_parameters=False,
-        bf16=use_bf16,
-        fp16=use_fp16,
-        logging_steps=100,
-        save_strategy="no" if not args.keep_checkpoints else "epoch",
-        seed=args.seed,
-        report_to="none",
+    raw_t_kwargs: dict[str, Any] = {
+        "output_dir": str(out_dir / "checkpoints"),
+        "num_train_epochs": args.epochs,
+        "learning_rate": cfg["lr"],
+        "weight_decay": 0.01,
+        "warmup_steps": warmup_steps,
+        "per_device_train_batch_size": bs,
+        "per_device_eval_batch_size": bs * 2,
+        "gradient_accumulation_steps": accum,
+        "gradient_checkpointing": grad_ckpt,
+        "ddp_find_unused_parameters": False,
+        "bf16": use_bf16,
+        "fp16": use_fp16,
+        "logging_steps": 100,
+        "save_strategy": "no" if not args.keep_checkpoints else "epoch",
+        "seed": args.seed,
+        "report_to": "none",
         **extra,
-    )
+    }
+    valid_t_params = set(inspect.signature(TrainingArguments.__init__).parameters)
+    t_args = TrainingArguments(**{k: v for k, v in raw_t_kwargs.items() if k in valid_t_params})
     tok_kw = {"processing_class": tok} if "processing_class" in inspect.signature(Trainer.__init__).parameters else {"tokenizer": tok}
     trainer = Trainer(model=model, args=t_args, train_dataset=train_ds, data_collator=DefaultDataCollator(), **tok_kw)
     trainer.train()
@@ -460,8 +465,19 @@ def main() -> None:
     args = ap.parse_args()
 
     keys = list(MODELS.keys()) if args.model == "all" else [args.model]
+    failed: list[tuple[str, str]] = []
     for k in keys:
-        run_model(k, args)
+        try:
+            run_model(k, args)
+        except Exception as exc:
+            if len(keys) == 1:
+                raise
+            import traceback
+
+            traceback.print_exc()
+            failed.append((k, repr(exc)))
+    if failed:
+        print("\n[SUMMARY] Failed models:", failed)
 
 
 if __name__ == "__main__":
