@@ -1,6 +1,0 @@
-# Lightweight packages to install on Kaggle (PyTorch & Transformers are already pre-installed)
-gdown>=5.1.0
-pyvi>=0.1.1
-python-dotenv>=1.0.1
-google-genai>=1.0.0
-openai>=1.30.0

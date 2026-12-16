@@ -1,23 +1,9 @@
-# Core Deep Learning & Transformers
 torch>=2.1.0
 transformers>=4.40.0
 datasets>=2.18.0
 accelerate>=0.29.0
 sentencepiece>=0.2.0
 protobuf>=4.25.0
-safetensors>=0.4.2
-
-# Vietnamese NLP (optional word segmentation for PhoBERT)
-pyvi>=0.1.1
-
-# Data download & utilities
 gdown>=5.1.0
 numpy>=1.26.0
-pandas>=2.1.0
-PyYAML>=6.0.1
 tqdm>=4.66.0
-python-dotenv>=1.0.1
-
-# LLM Prompting APIs (install whichever provider you use)
-openai>=1.30.0
-google-genai>=1.0.0
