@@ -60,10 +60,13 @@ def run_llm(key: str, modes: list[str], args: argparse.Namespace) -> None:
     from transformers import AutoModelForCausalLM, AutoTokenizer
 
     cfg = LLMS[key]
-    model_path = cfg["repo"]
+    model_path = str(args.models_dir / key) if (args.models_dir and (args.models_dir / key).exists()) else cfg["repo"]
+    if args.offline or Path(model_path).exists():
+        os.environ["HF_HUB_OFFLINE"] = "1"
+        os.environ["TRANSFORMERS_OFFLINE"] = "1"
 
     print(f"\n=== Loading LLM [{cfg['name']}] from {model_path} ===")
-    tok = AutoTokenizer.from_pretrained(model_path)
+    tok = AutoTokenizer.from_pretrained(model_path, local_files_only=args.offline)
     tok.padding_side = "left"
     if tok.pad_token_id is None:
         tok.pad_token = tok.eos_token
@@ -72,7 +75,8 @@ def run_llm(key: str, modes: list[str], args: argparse.Namespace) -> None:
     model = AutoModelForCausalLM.from_pretrained(
         model_path,
         torch_dtype=dtype,
-        device_map={"": 0} if torch.cuda.is_available() else None,
+        device_map="auto" if torch.cuda.is_available() else None,
+        local_files_only=args.offline,
     ).eval()
 
     eval_rel = "dev/dev.json" if args.split == "dev" else "test/Private_Test_ref.json"
@@ -139,9 +143,11 @@ def main() -> None:
     ap.add_argument("--shots", type=int, default=4)
     ap.add_argument("--split", default="private_test", choices=["dev", "private_test"])
     ap.add_argument("--data-dir", type=Path, default=Path("data"))
+    ap.add_argument("--models-dir", type=Path, default=Path("models"))
     ap.add_argument("--output-dir", type=Path, default=Path("outputs"))
-    ap.add_argument("--batch-size", type=int, default=None)
+    ap.add_argument("--batch-size", type=int, default=None, help="Optional override (auto-selected by GPU VRAM).")
     ap.add_argument("--max-input-len", type=int, default=2048)
+    ap.add_argument("--offline", action="store_true")
     ap.add_argument("--max-samples", type=int, default=None)
     ap.add_argument("--seed", type=int, default=42)
     args = ap.parse_args()

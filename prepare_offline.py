@@ -1,0 +1,40 @@
+"""Download pretrained weights for the 4 Transformer models and 2 LLMs."""
+
+from __future__ import annotations
+
+import argparse
+from pathlib import Path
+
+from huggingface_hub import snapshot_download
+
+MODELS = {
+    "phobert": "vinai/phobert-base-v2",
+    "mbert": "bert-base-multilingual-cased",
+    "xlmr": "xlm-roberta-base",
+    "viclsr": "huynhtin/ViCLSR",
+    "qwen3b": "Qwen/Qwen2.5-3B-Instruct",
+    "seallm15b": "SeaLLMs/SeaLLMs-v3-1.5B-Chat",
+}
+
+IGNORE_PATTERNS = [
+    "*.h5", "*.msgpack", "*.ot", "*.onnx", "*.onnx_data", "*.tflite",
+    "rust_model.ot", "flax_model*", "tf_model*",
+]
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser("Download pretrained model weights.")
+    ap.add_argument("--models-dir", type=Path, default=Path("models"))
+    args = ap.parse_args()
+
+    for key, repo_id in MODELS.items():
+        target = args.models_dir / key
+        target.mkdir(parents=True, exist_ok=True)
+        print(f"\n>>> Downloading [{key}] {repo_id} -> {target}")
+        snapshot_download(repo_id=repo_id, local_dir=str(target), ignore_patterns=IGNORE_PATTERNS)
+
+    print(f"\nSaved all {len(MODELS)} models to: {args.models_dir.resolve()}")
+
+
+if __name__ == "__main__":
+    main()
